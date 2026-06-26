@@ -3,6 +3,23 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const MAX_RETRIES = 3;
 export const INITIAL_BACKOFF_DELAY = 1.5;
 
+// Provider icon/emoji mapping for dashboard display
+export const PROVIDER_ICONS = {
+  openai: { emoji: '🤖', color: '#10a37f' },
+  anthropic: { emoji: '🧠', color: '#d97706' },
+  google: { emoji: '🔷', color: '#4285f4' },
+  groq: { emoji: '⚡', color: '#f55036' },
+  xai: { emoji: '🚀', color: '#1da1f2' },
+  openrouter: { emoji: '🔀', color: '#8b5cf6' },
+  mistral: { emoji: '🌊', color: '#ff7000' },
+  deepseek: { emoji: '🔍', color: '#0066ff' },
+  together: { emoji: '🤝', color: '#00c2ff' },
+  cohere: { emoji: '💬', color: '#39594d' },
+  replicate: { emoji: '🔄', color: '#000000' },
+  huggingface: { emoji: '🤗', color: '#ffcc00' },
+  fireworks: { emoji: '🎆', color: '#ff6b35' }
+};
+
 export const PROVIDER_CONFIGS = {
   openai: {
     prefixes: ["sk-"],
@@ -97,6 +114,66 @@ export const PROVIDER_CONFIGS = {
       auth_scheme: "Bearer {}",
       extra_headers: { 'Content-Type': 'application/json' },
       body: { "model": "deepseek-chat", "max_tokens": 1, "messages": [{ "role": "user", "content": "hi" }] }
+    }
+  },
+  together: {
+    prefixes: ["tog_", "together_"],
+    patterns: [/(tog_[A-Za-z0-9]{40,})/g, /(together_[A-Za-z0-9]{40,})/g],
+    validation: {
+      url: "https://api.together.xyz/v1/chat/completions",
+      method: "POST",
+      auth_header: "Authorization",
+      auth_scheme: "Bearer {}",
+      extra_headers: { 'Content-Type': 'application/json' },
+      body: { "model": "meta-llama/Llama-3-8b-chat-hf", "max_tokens": 1, "messages": [{ "role": "user", "content": "hi" }] }
+    }
+  },
+  cohere: {
+    prefixes: ["co_"],
+    patterns: [/(co_[A-Za-z0-9]{40,})/g],
+    validation: {
+      url: "https://api.cohere.ai/v1/chat",
+      method: "POST",
+      auth_header: "Authorization",
+      auth_scheme: "Bearer {}",
+      extra_headers: { 'Content-Type': 'application/json' },
+      body: { "message": "hi" }
+    }
+  },
+  replicate: {
+    prefixes: ["r8_"],
+    patterns: [/(r8_[A-Za-z0-9]{40})/g],
+    validation: {
+      url: "https://api.replicate.com/v1/predictions",
+      method: "POST",
+      auth_header: "Authorization",
+      auth_scheme: "Bearer {}",
+      extra_headers: { 'Content-Type': 'application/json' },
+      body: { "version": "meta/meta-llama-3-8b-instruct", "input": { "prompt": "hi" } }
+    }
+  },
+  huggingface: {
+    prefixes: ["hf_"],
+    patterns: [/(hf_[A-Za-z0-9]{34,})/g],
+    validation: {
+      url: "https://api-inference.huggingface.co/models/gpt2",
+      method: "POST",
+      auth_header: "Authorization",
+      auth_scheme: "Bearer {}",
+      extra_headers: { 'Content-Type': 'application/json' },
+      body: { "inputs": "hi" }
+    }
+  },
+  fireworks: {
+    prefixes: ["fw_"],
+    patterns: [/(fw_[A-Za-z0-9]{40,})/g],
+    validation: {
+      url: "https://api.fireworks.ai/inference/v1/chat/completions",
+      method: "POST",
+      auth_header: "Authorization",
+      auth_scheme: "Bearer {}",
+      extra_headers: { 'Content-Type': 'application/json' },
+      body: { "model": "accounts/fireworks/models/llama-v3-8b-instruct", "max_tokens": 1, "messages": [{ "role": "user", "content": "hi" }] }
     }
   }
 };

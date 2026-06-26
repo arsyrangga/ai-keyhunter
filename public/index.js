@@ -1,37 +1,188 @@
 document.addEventListener('DOMContentLoaded', () => {
-  // Tabs Navigation
+  // ========================= Toast System =========================
+  const toastContainer = document.getElementById('toast-container');
+  
+  function showToast(message, type = 'info', duration = 4000) {
+    const icons = { success: '✅', error: '❌', info: 'ℹ️', warning: '⚠️' };
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.innerHTML = `<span class="toast-icon">${icons[type] || '📌'}</span><span>${message}</span>`;
+    toast.addEventListener('click', () => removeToast(toast));
+    toastContainer.appendChild(toast);
+    
+    setTimeout(() => removeToast(toast), duration);
+  }
+
+  function removeToast(toast) {
+    if (!toast.parentNode) return;
+    toast.classList.add('removing');
+    setTimeout(() => toast.remove(), 300);
+  }
+
+  // ========================= Animated Counter =========================
+  function animateCounter(element, target) {
+    const current = parseInt(element.textContent.replace(/,/g, ''), 10) || 0;
+    if (current === target) return;
+    
+    const duration = 600;
+    const startTime = performance.now();
+    
+    function update(now) {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      // Ease out cubic
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const value = Math.round(current + (target - current) * eased);
+      element.textContent = value.toLocaleString();
+      
+      if (progress < 1) {
+        requestAnimationFrame(update);
+      }
+    }
+    
+    requestAnimationFrame(update);
+  }
+
+  // ========================= Copy to Clipboard =========================
+  async function copyToClipboard(text, buttonEl) {
+    try {
+      await navigator.clipboard.writeText(text);
+      const original = buttonEl.textContent;
+      buttonEl.textContent = '✓';
+      showToast('Copied to clipboard!', 'success', 2000);
+      setTimeout(() => { buttonEl.textContent = original; }, 1500);
+    } catch {
+      showToast('Failed to copy', 'error');
+    }
+  }
+
+  // ========================= WebSocket =========================
+  const wsStatus = document.getElementById('ws-status');
+  const logsContainer = document.getElementById('logs-container');
+  const autoScrollCheck = document.getElementById('auto-scroll-check');
+  let ws = null;
+
+  function connectWebSocket() {
+    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${protocol}//${location.host}`);
+
+    ws.onopen = () => {
+      wsStatus.innerHTML = '<span class="ws-dot connected"></span><span>Connected</span>';
+      addLogEntry('WebSocket connected', 'success');
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        
+        if (data.event === 'log') {
+          addLogEntry(data.message, data.type);
+        } else if (data.event === 'process_start') {
+          showToast(`Started: ${data.process}`, 'info');
+          checkProcessStatus();
+        } else if (data.event === 'process_stop') {
+          showToast(`Process finished: ${data.process}`, data.code === 0 ? 'success' : 'warning');
+          checkProcessStatus();
+          loadStats();
+        }
+      } catch { /* ignore parse errors */ }
+    };
+
+    ws.onclose = () => {
+      wsStatus.innerHTML = '<span class="ws-dot disconnected"></span><span>Disconnected</span>';
+      addLogEntry('WebSocket disconnected. Reconnecting...', 'warning');
+      setTimeout(connectWebSocket, 3000);
+    };
+
+    ws.onerror = () => {
+      addLogEntry('WebSocket error', 'error');
+    };
+  }
+
+  function addLogEntry(message, type = 'info') {
+    const entry = document.createElement('div');
+    entry.className = `log-entry ${type}`;
+    const now = new Date();
+    const time = now.toLocaleTimeString('en-US', { hour12: false });
+    entry.innerHTML = `<span class="log-time">${time}</span><span class="log-msg">${escapeHtml(message)}</span>`;
+    logsContainer.appendChild(entry);
+    
+    // Keep max 500 entries
+    while (logsContainer.children.length > 500) {
+      logsContainer.removeChild(logsContainer.firstChild);
+    }
+    
+    if (autoScrollCheck.checked) {
+      logsContainer.scrollTop = logsContainer.scrollHeight;
+    }
+  }
+
+  document.getElementById('clear-logs-btn').addEventListener('click', () => {
+    logsContainer.innerHTML = '';
+    addLogEntry('Logs cleared', 'info');
+  });
+
+  connectWebSocket();
+
+  // ========================= Tabs Navigation =========================
   const navButtons = document.querySelectorAll('.nav-btn');
   const panels = document.querySelectorAll('.tab-panel');
   const pageTitle = document.getElementById('page-title');
+  const pageSubtitle = document.getElementById('page-subtitle');
+
+  const tabMeta = {
+    overview: { title: 'Overview', subtitle: 'Real-time statistics and provider breakdown' },
+    candidates: { title: 'Candidates', subtitle: 'Potential API keys discovered from GitHub' },
+    validated: { title: 'Valid Keys', subtitle: 'Verified active API keys' },
+    invalidated: { title: 'Invalid Keys', subtitle: 'Inactive, expired, or rate-limited keys' },
+    logs: { title: 'Live Logs', subtitle: 'Real-time activity feed via WebSocket' },
+    controls: { title: 'Control Panel', subtitle: 'Launch scans and manage background processes' }
+  };
 
   navButtons.forEach(btn => {
     btn.addEventListener('click', () => {
       const tab = btn.dataset.tab;
-
-      navButtons.forEach(b => b.classList.remove('active'));
-      panels.forEach(p => p.classList.remove('active'));
-
-      btn.classList.add('active');
-      const targetPanel = document.getElementById(`panel-${tab}`);
-      if (targetPanel) targetPanel.classList.add('active');
-
-      // Update Top Title
-      pageTitle.textContent = btn.textContent.trim().replace(/^[^\w]+/, '');
-
-      // Trigger loads based on active tab
-      if (tab === 'overview') {
-        loadStats();
-      } else if (tab === 'candidates') {
-        loadCandidates();
-      } else if (tab === 'validated') {
-        loadValidated();
-      } else if (tab === 'invalidated') {
-        loadInvalidated();
-      }
+      switchTab(tab);
     });
   });
 
-  // State / Process indicators polling
+  function switchTab(tab) {
+    navButtons.forEach(b => b.classList.remove('active'));
+    panels.forEach(p => p.classList.remove('active'));
+
+    const activeBtn = document.querySelector(`.nav-btn[data-tab="${tab}"]`);
+    if (activeBtn) activeBtn.classList.add('active');
+    
+    const targetPanel = document.getElementById(`panel-${tab}`);
+    if (targetPanel) targetPanel.classList.add('active');
+
+    const meta = tabMeta[tab] || {};
+    pageTitle.textContent = meta.title || tab;
+    pageSubtitle.textContent = meta.subtitle || '';
+
+    // Close mobile sidebar
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('sidebar-overlay').classList.remove('active');
+
+    // Load data
+    if (tab === 'overview') loadStats();
+    else if (tab === 'candidates') loadCandidates();
+    else if (tab === 'validated') loadValidated();
+    else if (tab === 'invalidated') loadInvalidated();
+  }
+
+  // Mobile sidebar
+  document.getElementById('hamburger-btn').addEventListener('click', () => {
+    document.getElementById('sidebar').classList.toggle('open');
+    document.getElementById('sidebar-overlay').classList.toggle('active');
+  });
+
+  document.getElementById('sidebar-overlay').addEventListener('click', () => {
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('sidebar-overlay').classList.remove('active');
+  });
+
+  // ========================= Process Status =========================
   const statusDot = document.getElementById('status-dot');
   const statusText = document.getElementById('status-text');
   const stopBtn = document.getElementById('stop-btn');
@@ -40,7 +191,6 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const res = await fetch('/api/action/status');
       const data = await res.json();
-
       if (data.success) {
         if (data.running) {
           statusDot.className = 'pulse-dot running';
@@ -54,14 +204,15 @@ document.addEventListener('DOMContentLoaded', () => {
           disableActionButtons(false);
         }
       }
-    } catch (err) {
-      console.error('Failed to query status:', err);
-    }
+    } catch { /* silently fail */ }
   }
 
   function disableActionButtons(disabled) {
-    document.getElementById('run-search-btn').disabled = disabled;
-    document.getElementById('run-validate-btn').disabled = disabled;
+    const btns = ['run-search-btn', 'run-validate-btn'];
+    btns.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.disabled = disabled;
+    });
   }
 
   stopBtn.addEventListener('click', async () => {
@@ -69,58 +220,129 @@ document.addEventListener('DOMContentLoaded', () => {
       const res = await fetch('/api/action/stop', { method: 'POST' });
       const data = await res.json();
       if (data.success) {
-        alert(data.message);
+        showToast(data.message, 'success');
         checkProcessStatus();
       } else {
-        alert('Error: ' + data.error);
+        showToast('Error: ' + data.error, 'error');
       }
     } catch (err) {
-      console.error('Failed to stop process:', err);
+      showToast('Failed to stop process', 'error');
     }
   });
 
-  // Poll status every 4 seconds
-  setInterval(checkProcessStatus, 4000);
+  setInterval(checkProcessStatus, 5000);
   checkProcessStatus();
 
-  // OVERVIEW DATA
-  const statCandidatesCount = document.getElementById('stat-candidates-count');
-  const statValidCount = document.getElementById('stat-valid-count');
-  const statInvalidCount = document.getElementById('stat-invalid-count');
-  const providerBreakdownContainer = document.getElementById('provider-breakdown-container');
+  // ========================= Chart.js Setup =========================
+  let statusChart = null;
 
+  function initOrUpdateChart(statusData) {
+    const canvas = document.getElementById('status-chart');
+    const chartEmpty = document.getElementById('chart-empty');
+
+    if (!statusData || statusData.length === 0) {
+      chartEmpty.style.display = 'block';
+      if (statusChart) { statusChart.destroy(); statusChart = null; }
+      return;
+    }
+
+    chartEmpty.style.display = 'none';
+
+    const labels = statusData.map(d => d.status);
+    const values = statusData.map(d => d.count);
+    
+    const colorMap = {
+      'VALID': '#10b981',
+      'QUOTA_OK': '#3b82f6',
+      'INVALID': '#ef4444',
+      'RATE_LIMIT': '#f59e0b',
+      'TIMEOUT': '#f97316',
+      'ERROR': '#dc2626',
+      'UNKNOWN': '#6b7280'
+    };
+
+    const colors = labels.map(l => colorMap[l] || '#6b7280');
+
+    if (statusChart) {
+      statusChart.data.labels = labels;
+      statusChart.data.datasets[0].data = values;
+      statusChart.data.datasets[0].backgroundColor = colors;
+      statusChart.update('none');
+    } else {
+      statusChart = new Chart(canvas, {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            backgroundColor: colors,
+            borderWidth: 0,
+            hoverOffset: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '65%',
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: {
+                color: '#94a3b8',
+                padding: 12,
+                font: { family: 'Inter', size: 11, weight: 600 },
+                usePointStyle: true,
+                pointStyleWidth: 8
+              }
+            }
+          }
+        }
+      });
+    }
+  }
+
+  // ========================= Stats / Overview =========================
   async function loadStats() {
     try {
       const res = await fetch('/api/stats');
       const data = await res.json();
 
       if (data.success) {
-        statCandidatesCount.textContent = data.data.candidates;
-        statValidCount.textContent = data.data.valid;
-        statInvalidCount.textContent = data.data.invalid || 0;
+        animateCounter(document.getElementById('stat-candidates-count'), data.data.candidates);
+        animateCounter(document.getElementById('stat-valid-count'), data.data.valid);
+        animateCounter(document.getElementById('stat-invalid-count'), data.data.invalid || 0);
 
-        providerBreakdownContainer.innerHTML = '';
-        if (data.data.breakdown.length === 0) {
-          providerBreakdownContainer.innerHTML = '<div class="no-data">No valid keys registered yet.</div>';
+        // Chart
+        initOrUpdateChart(data.data.statusDistribution);
+
+        // Provider breakdown
+        const container = document.getElementById('provider-breakdown-container');
+        container.innerHTML = '';
+
+        if (!data.data.breakdown || data.data.breakdown.length === 0) {
+          container.innerHTML = '<div class="no-data">No valid keys registered yet.</div>';
           return;
         }
 
         data.data.breakdown.forEach(item => {
-          const card = document.createElement('div');
-          card.className = 'provider-card';
-          card.innerHTML = `
-            <span class="provider-name">${item.provider}</span>
-            <span class="provider-count">${item.count}</span>
+          const div = document.createElement('div');
+          div.className = 'provider-item';
+          div.innerHTML = `
+            <div class="provider-left">
+              <span class="provider-emoji">${item.icon || '🔑'}</span>
+              <span class="provider-name">${escapeHtml(item.provider)}</span>
+            </div>
+            <span class="provider-count-badge" style="background:${item.color}15;color:${item.color}">${item.count}</span>
           `;
-          providerBreakdownContainer.appendChild(card);
+          container.appendChild(div);
         });
       }
     } catch (err) {
-      console.error('Failed to load stats:', err);
+      showToast('Failed to load stats', 'error');
     }
   }
 
-  // CANDIDATES DATA & PAGINATION
+  // ========================= Candidates =========================
   let candidatesSearch = '';
   let candidatesPage = 1;
   const searchCandidatesInput = document.getElementById('search-candidates');
@@ -130,6 +352,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const pageInfo = document.getElementById('page-info');
 
   async function loadCandidates() {
+    candidatesTbody.innerHTML = '<tr><td colspan="4" class="no-data"><div class="skeleton-row"></div></td></tr>'.repeat(3);
+    
     try {
       const url = `/api/candidates?search=${encodeURIComponent(candidatesSearch)}&page=${candidatesPage}&limit=20`;
       const res = await fetch(url);
@@ -151,21 +375,20 @@ document.addEventListener('DOMContentLoaded', () => {
           const tr = document.createElement('tr');
           tr.innerHTML = `
             <td><span class="code-inline">${escapeHtml(item.search_query)}</span></td>
-            <td>${escapeHtml(item.repository)}</td>
-            <td>${escapeHtml(item.file_path)}</td>
+            <td><a href="https://github.com/${escapeHtml(item.repository)}" target="_blank" rel="noopener" style="color:var(--accent-hover);text-decoration:none">${escapeHtml(item.repository)}</a></td>
+            <td><span class="code-inline">${escapeHtml(item.file_path)}</span></td>
             <td><span class="code-inline">${escapeHtml(item.matched_line || '-')}</span></td>
           `;
           candidatesTbody.appendChild(tr);
         });
 
-        // Set Pagination UI
         const pagination = data.data.pagination;
         prevPageBtn.disabled = pagination.page <= 1;
         nextPageBtn.disabled = pagination.page >= pagination.pages;
         pageInfo.textContent = `Page ${pagination.page} of ${pagination.pages || 1}`;
       }
     } catch (err) {
-      console.error('Failed to load candidates:', err);
+      showToast('Failed to load candidates', 'error');
     }
   }
 
@@ -179,61 +402,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 400);
   });
 
-  prevPageBtn.addEventListener('click', () => {
-    if (candidatesPage > 1) {
-      candidatesPage--;
-      loadCandidates();
-    }
-  });
+  prevPageBtn.addEventListener('click', () => { if (candidatesPage > 1) { candidatesPage--; loadCandidates(); } });
+  nextPageBtn.addEventListener('click', () => { candidatesPage++; loadCandidates(); });
 
-  nextPageBtn.addEventListener('click', () => {
-    candidatesPage++;
-    loadCandidates();
-  });
-
-
-  // SINGLE REVALIDATION HELPER
-  async function handleSingleRevalidate(id, buttonEl, activeTab) {
-    const originalText = buttonEl.textContent;
-    buttonEl.textContent = 'Verifying...';
-    buttonEl.disabled = true;
-    buttonEl.style.opacity = '0.6';
-
-    try {
-      const res = await fetch('/api/revalidate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
-      });
-      const data = await res.json();
-      if (data.success) {
-        loadStats();
-        if (activeTab === 'validated') {
-          loadValidated();
-        } else if (activeTab === 'invalidated') {
-          loadInvalidated();
-        }
-      } else {
-        alert('Validation failed: ' + (data.error || 'Unknown error'));
-        buttonEl.textContent = originalText;
-        buttonEl.disabled = false;
-        buttonEl.style.opacity = '1';
-      }
-    } catch (err) {
-      console.error('Failed to revalidate key:', err);
-      alert('Error during revalidation');
-      buttonEl.textContent = originalText;
-      buttonEl.disabled = false;
-      buttonEl.style.opacity = '1';
-    }
-  }
-
-  // VALIDATED DATA
+  // ========================= Validated Keys =========================
   let validatedSearch = '';
   const searchValidatedInput = document.getElementById('search-validated');
   const validatedTbody = document.getElementById('validated-tbody');
 
   async function loadValidated() {
+    validatedTbody.innerHTML = '<tr><td colspan="5" class="no-data"><div class="skeleton-row"></div></td></tr>'.repeat(3);
+
     try {
       const url = `/api/validated?search=${encodeURIComponent(validatedSearch)}`;
       const res = await fetch(url);
@@ -244,7 +423,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const items = data.data;
 
         if (items.length === 0) {
-          validatedTbody.innerHTML = '<tr><td colspan="5" class="no-data">No validated keys found.</td></tr>';
+          validatedTbody.innerHTML = '<tr><td colspan="5" class="no-data">No valid keys found.</td></tr>';
           return;
         }
 
@@ -253,21 +432,35 @@ document.addEventListener('DOMContentLoaded', () => {
           const dateStr = item.validated_at ? new Date(item.validated_at).toLocaleString() : '-';
           tr.innerHTML = `
             <td><strong>${escapeHtml(item.provider.toUpperCase())}</strong></td>
-            <td><span class="code-inline">${escapeHtml(item.api_key)}</span></td>
-            <td><span class="provider-count status-badge-${item.status.toLowerCase()}">${escapeHtml(item.status)}</span></td>
+            <td><span class="code-inline" title="${escapeHtml(item.api_key)}">${escapeHtml(item.api_key)}</span></td>
+            <td><span class="status-badge status-${item.status.toLowerCase()}">${escapeHtml(item.status)}</span></td>
             <td>${escapeHtml(dateStr)}</td>
             <td>
-              <button class="revalidate-btn action-btn-row" data-id="${item.id}">Revalidate</button>
+              <div class="actions-cell">
+                <button class="btn-row btn-copy" data-key="${escapeHtml(item.api_key)}">📋</button>
+                <button class="btn-row btn-revalidate" data-id="${item.id}">🔄</button>
+                <button class="btn-row btn-delete" data-id="${item.id}">🗑️</button>
+              </div>
             </td>
           `;
-          tr.querySelector('.revalidate-btn').addEventListener('click', async (e) => {
-            await handleSingleRevalidate(item.id, e.target, 'validated');
+
+          tr.querySelector('.btn-copy').addEventListener('click', (e) => {
+            copyToClipboard(item.api_key, e.currentTarget);
           });
+
+          tr.querySelector('.btn-revalidate').addEventListener('click', async (e) => {
+            await handleSingleRevalidate(item.id, e.currentTarget, 'validated');
+          });
+
+          tr.querySelector('.btn-delete').addEventListener('click', async (e) => {
+            await handleDelete(item.id, e.currentTarget, 'validated');
+          });
+
           validatedTbody.appendChild(tr);
         });
       }
     } catch (err) {
-      console.error('Failed to load validated keys:', err);
+      showToast('Failed to load valid keys', 'error');
     }
   }
 
@@ -280,12 +473,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 400);
   });
 
-  // INVALIDATED DATA
+  // ========================= Invalidated Keys =========================
   let invalidatedSearch = '';
   const searchInvalidatedInput = document.getElementById('search-invalidated');
   const invalidatedTbody = document.getElementById('invalidated-tbody');
 
   async function loadInvalidated() {
+    invalidatedTbody.innerHTML = '<tr><td colspan="5" class="no-data"><div class="skeleton-row"></div></td></tr>'.repeat(3);
+
     try {
       const url = `/api/invalidated?search=${encodeURIComponent(invalidatedSearch)}`;
       const res = await fetch(url);
@@ -305,21 +500,35 @@ document.addEventListener('DOMContentLoaded', () => {
           const dateStr = item.validated_at ? new Date(item.validated_at).toLocaleString() : '-';
           tr.innerHTML = `
             <td><strong>${escapeHtml(item.provider.toUpperCase())}</strong></td>
-            <td><span class="code-inline">${escapeHtml(item.api_key)}</span></td>
-            <td><span class="provider-count status-badge-${item.status.toLowerCase()}">${escapeHtml(item.status)}</span></td>
+            <td><span class="code-inline" title="${escapeHtml(item.api_key)}">${escapeHtml(item.api_key)}</span></td>
+            <td><span class="status-badge status-${item.status.toLowerCase()}">${escapeHtml(item.status)}</span></td>
             <td>${escapeHtml(dateStr)}</td>
             <td>
-              <button class="revalidate-btn action-btn-row" data-id="${item.id}">Revalidate</button>
+              <div class="actions-cell">
+                <button class="btn-row btn-copy" data-key="${escapeHtml(item.api_key)}">📋</button>
+                <button class="btn-row btn-revalidate" data-id="${item.id}">🔄</button>
+                <button class="btn-row btn-delete" data-id="${item.id}">🗑️</button>
+              </div>
             </td>
           `;
-          tr.querySelector('.revalidate-btn').addEventListener('click', async (e) => {
-            await handleSingleRevalidate(item.id, e.target, 'invalidated');
+
+          tr.querySelector('.btn-copy').addEventListener('click', (e) => {
+            copyToClipboard(item.api_key, e.currentTarget);
           });
+
+          tr.querySelector('.btn-revalidate').addEventListener('click', async (e) => {
+            await handleSingleRevalidate(item.id, e.currentTarget, 'invalidated');
+          });
+
+          tr.querySelector('.btn-delete').addEventListener('click', async (e) => {
+            await handleDelete(item.id, e.currentTarget, 'invalidated');
+          });
+
           invalidatedTbody.appendChild(tr);
         });
       }
     } catch (err) {
-      console.error('Failed to load invalidated keys:', err);
+      showToast('Failed to load invalid keys', 'error');
     }
   }
 
@@ -332,50 +541,67 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 400);
   });
 
-
-  // CONTROLS INTERFACES
-  const runSearchBtn = document.getElementById('run-search-btn');
-  const runValidateBtn = document.getElementById('run-validate-btn');
-
-  runSearchBtn.addEventListener('click', async () => {
-    try {
-      const res = await fetch('/api/action/search', { method: 'POST' });
-      const data = await res.json();
-      if (data.success) {
-        alert('GitHub Crawler started successfully in the background!');
-        checkProcessStatus();
-      } else {
-        alert('Error: ' + data.error);
-      }
-    } catch (err) {
-      console.error('Failed to start crawler:', err);
-    }
-  });
-
-  runValidateBtn.addEventListener('click', async () => {
-    try {
-      const res = await fetch('/api/action/validate', { method: 'POST' });
-      const data = await res.json();
-      if (data.success) {
-        alert('Key Verification started successfully in the background!');
-        checkProcessStatus();
-      } else {
-        alert('Error: ' + data.error);
-      }
-    } catch (err) {
-      console.error('Failed to start verification:', err);
-    }
-  });
-
-  // Bulk Revalidation Buttons
-  const revalidateAllValidBtn = document.getElementById('revalidate-all-valid-btn');
-  const revalidateAllInvalidBtn = document.getElementById('revalidate-all-invalid-btn');
-
-  async function handleBulkRevalidate(type, buttonEl, refreshFn) {
-    const originalText = buttonEl.textContent;
-    buttonEl.textContent = 'Revalidating All...';
+  // ========================= Revalidate / Delete Handlers =========================
+  async function handleSingleRevalidate(id, buttonEl, activeTab) {
+    const original = buttonEl.textContent;
+    buttonEl.textContent = '⏳';
     buttonEl.disabled = true;
-    buttonEl.style.opacity = '0.6';
+
+    try {
+      const res = await fetch('/api/revalidate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast(`Key revalidated: ${data.data.status}`, data.data.status === 'VALID' ? 'success' : 'warning');
+        loadStats();
+        if (activeTab === 'validated') loadValidated();
+        else if (activeTab === 'invalidated') loadInvalidated();
+      } else {
+        showToast('Revalidation failed: ' + (data.error || 'Unknown error'), 'error');
+        buttonEl.textContent = original;
+        buttonEl.disabled = false;
+      }
+    } catch {
+      showToast('Revalidation error', 'error');
+      buttonEl.textContent = original;
+      buttonEl.disabled = false;
+    }
+  }
+
+  async function handleDelete(id, buttonEl, activeTab) {
+    if (!confirm('Delete this key permanently?')) return;
+    
+    buttonEl.textContent = '⏳';
+    buttonEl.disabled = true;
+
+    try {
+      const res = await fetch(`/api/keys/${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.success) {
+        showToast('Key deleted successfully', 'success');
+        loadStats();
+        if (activeTab === 'validated') loadValidated();
+        else if (activeTab === 'invalidated') loadInvalidated();
+      } else {
+        showToast('Delete failed: ' + (data.error || 'Unknown error'), 'error');
+        buttonEl.textContent = '🗑️';
+        buttonEl.disabled = false;
+      }
+    } catch {
+      showToast('Delete error', 'error');
+      buttonEl.textContent = '🗑️';
+      buttonEl.disabled = false;
+    }
+  }
+
+  // ========================= Bulk Revalidation =========================
+  async function handleBulkRevalidate(type, buttonEl, refreshFn) {
+    const original = buttonEl.textContent;
+    buttonEl.textContent = '⏳ Processing...';
+    buttonEl.disabled = true;
 
     try {
       const res = await fetch('/api/revalidate-all', {
@@ -385,35 +611,96 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       const data = await res.json();
       if (data.success) {
-        alert(data.message);
+        showToast(data.message, 'success');
         loadStats();
         refreshFn();
       } else {
-        alert('Bulk validation failed: ' + (data.error || 'Unknown error'));
+        showToast('Bulk validation failed: ' + (data.error || 'Unknown'), 'error');
       }
-    } catch (err) {
-      console.error('Failed bulk revalidation:', err);
-      alert('Error during bulk revalidation');
+    } catch {
+      showToast('Bulk revalidation error', 'error');
     } finally {
-      buttonEl.textContent = originalText;
+      buttonEl.textContent = original;
       buttonEl.disabled = false;
-      buttonEl.style.opacity = '1';
     }
   }
 
-  revalidateAllValidBtn.addEventListener('click', () => {
-    handleBulkRevalidate('valid', revalidateAllValidBtn, loadValidated);
+  document.getElementById('revalidate-all-valid-btn').addEventListener('click', function() {
+    handleBulkRevalidate('valid', this, loadValidated);
   });
 
-  revalidateAllInvalidBtn.addEventListener('click', () => {
-    handleBulkRevalidate('invalid', revalidateAllInvalidBtn, loadInvalidated);
+  document.getElementById('revalidate-all-invalid-btn').addEventListener('click', function() {
+    handleBulkRevalidate('invalid', this, loadInvalidated);
   });
 
+  // ========================= Control Panel Actions =========================
+  document.getElementById('run-search-btn').addEventListener('click', async () => {
+    try {
+      const res = await fetch('/api/action/search', { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        showToast('🚀 GitHub Crawler started!', 'success');
+        checkProcessStatus();
+      } else {
+        showToast('Error: ' + data.error, 'error');
+      }
+    } catch {
+      showToast('Failed to start crawler', 'error');
+    }
+  });
 
-  // Utility escape HTML
+  document.getElementById('run-validate-btn').addEventListener('click', async () => {
+    try {
+      const res = await fetch('/api/action/validate', { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        showToast('🔬 Key Verification started!', 'success');
+        checkProcessStatus();
+      } else {
+        showToast('Error: ' + data.error, 'error');
+      }
+    } catch {
+      showToast('Failed to start verification', 'error');
+    }
+  });
+
+  // ========================= Export =========================
+  function downloadFile(url) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast('Export download started', 'success', 2000);
+  }
+
+  document.getElementById('export-candidates-csv').addEventListener('click', () => downloadFile('/api/export/candidates?format=csv'));
+  document.getElementById('export-candidates-json').addEventListener('click', () => downloadFile('/api/export/candidates?format=json'));
+  document.getElementById('export-valid-csv').addEventListener('click', () => downloadFile('/api/export/validated?format=csv'));
+  document.getElementById('export-valid-json').addEventListener('click', () => downloadFile('/api/export/validated?format=json'));
+
+  // ========================= Keyboard Shortcuts =========================
+  document.addEventListener('keydown', (e) => {
+    // Don't trigger in inputs
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+    const tabKeys = { '1': 'overview', '2': 'candidates', '3': 'validated', '4': 'invalidated', '5': 'logs', '6': 'controls' };
+
+    if (tabKeys[e.key]) {
+      e.preventDefault();
+      switchTab(tabKeys[e.key]);
+    } else if (e.key.toLowerCase() === 'r') {
+      e.preventDefault();
+      loadStats();
+      showToast('Data refreshed', 'info', 1500);
+    }
+  });
+
+  // ========================= Utility =========================
   function escapeHtml(str) {
     if (!str) return '';
-    return str
+    return String(str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -421,6 +708,6 @@ document.addEventListener('DOMContentLoaded', () => {
       .replace(/'/g, '&#039;');
   }
 
-  // Load first screen data
+  // ========================= Initial Load =========================
   loadStats();
 });

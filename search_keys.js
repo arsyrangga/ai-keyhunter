@@ -174,6 +174,32 @@ function buildAllQueries() {
     }
   }
 
+  // Together AI
+  for (const v of ["TOGETHER_API_KEY", "TOGETHER_KEY", "TOGETHERAI_API_KEY"]) {
+    queries.push(`${v}=tog_`);
+    queries.push(`${v}=together_`);
+  }
+
+  // Cohere
+  for (const v of ["COHERE_API_KEY", "COHERE_KEY", "CO_API_KEY"]) {
+    queries.push(`${v}=co_`);
+  }
+
+  // Replicate
+  for (const v of ["REPLICATE_API_TOKEN", "REPLICATE_API_KEY", "REPLICATE_TOKEN"]) {
+    queries.push(`${v}=r8_`);
+  }
+
+  // HuggingFace
+  for (const v of ["HUGGINGFACE_API_KEY", "HF_TOKEN", "HF_API_KEY", "HUGGINGFACE_TOKEN"]) {
+    queries.push(`${v}=hf_`);
+  }
+
+  // Fireworks AI
+  for (const v of ["FIREWORKS_API_KEY", "FIREWORKS_KEY"]) {
+    queries.push(`${v}=fw_`);
+  }
+
   return queries;
 }
 
@@ -297,7 +323,13 @@ async function githubSearch(db, tokenManager, query, depth = 0) {
             /(xai-[A-Za-z0-9]{64,})/g,
             /(sk-or-v1-[a-f0-9]{64})/g,
             /\b([A-Za-z0-9]{32,})\b/g,
-            /(sk-[a-f0-9]{32})/g
+            /(sk-[a-f0-9]{32})/g,
+            /(tog_[A-Za-z0-9]{40,})/g,
+            /(together_[A-Za-z0-9]{40,})/g,
+            /(co_[A-Za-z0-9]{40,})/g,
+            /(r8_[A-Za-z0-9]{40})/g,
+            /(hf_[A-Za-z0-9]{34,})/g,
+            /(fw_[A-Za-z0-9]{40,})/g
           ];
 
           for (const pattern of allPatterns) {
