@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API Key Hunter Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="index.css">
+</head>
+<body>
+  <div class="glass-bg"></div>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">🔍</div>
+      <h2>KeyHunter</h2>
+    </div>
+    <nav class="nav-menu">
+      <button class="nav-btn active" data-tab="overview">
+        <span class="icon">📊</span> Overview
+      </button>
+      <button class="nav-btn" data-tab="candidates">
+        <span class="icon">📁</span> Candidates
+      </button>
+      <button class="nav-btn" data-tab="validated">
+        <span class="icon">🔑</span> Valid Keys
+      </button>
+      <button class="nav-btn" data-tab="invalidated">
+        <span class="icon">⚠️</span> Invalid / Balance
+      </button>
+      <button class="nav-btn" data-tab="controls">
+        <span class="icon">⚙️</span> Control Panel
+      </button>
+    </nav>
+  </aside>
+
+  <!-- Main Content Wrapper -->
+  <main class="main-content">
+    <header class="top-bar">
+      <h1 id="page-title">Overview</h1>
+      <div class="status-indicator-container">
+        <span class="pulse-dot idle" id="status-dot"></span>
+        <span id="status-text">System Idle</span>
+        <button id="stop-btn" style="display: none; margin-left: 10px; background: #ef4444; border: none; color: white; padding: 4px 10px; border-radius: 8px; font-size: 0.75rem; cursor: pointer; font-weight: bold; font-family: inherit;">Stop</button>
+      </div>
+    </header>
+
+    <!-- Tab Panels -->
+
+    <!-- PANEL 1: OVERVIEW -->
+    <section class="tab-panel active" id="panel-overview">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-header">
+            <h3>Candidate Keys</h3>
+            <span class="stat-icon">📂</span>
+          </div>
+          <p class="stat-number" id="stat-candidates-count">0</p>
+          <p class="stat-desc">Potential keys found on GitHub codebases</p>
+        </div>
+        <div class="stat-card highlight">
+          <div class="stat-header">
+            <h3>Verified Valid Keys</h3>
+            <span class="stat-icon">🎉</span>
+          </div>
+          <p class="stat-number" id="stat-valid-count">0</p>
+          <p class="stat-desc">Active keys ready for integration</p>
+        </div>
+        <div class="stat-card">
+          <div class="stat-header">
+            <h3>Invalid / Balance Issues</h3>
+            <span class="stat-icon">⚠️</span>
+          </div>
+          <p class="stat-number" id="stat-invalid-count">0</p>
+          <p class="stat-desc">Inactive or depleted keys</p>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <h2>Provider Breakdown</h2>
+        <div class="provider-grid" id="provider-breakdown-container">
+          <!-- Rendered dynamically -->
+          <div class="no-data">No valid keys registered yet.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANEL 2: CANDIDATES -->
+    <section class="tab-panel" id="panel-candidates">
+      <div class="table-controls">
+        <div class="search-box">
+          <input type="text" id="search-candidates" placeholder="Search by query, repo, or file...">
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Query</th>
+              <th>Repository</th>
+              <th>File Path</th>
+              <th>Matched String</th>
+            </tr>
+          </thead>
+          <tbody id="candidates-tbody">
+            <tr>
+              <td colspan="4" class="no-data">Loading candidates...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination">
+        <button id="prev-page-btn" disabled>Previous</button>
+        <span id="page-info">Page 1 of 1</span>
+        <button id="next-page-btn" disabled>Next</button>
+      </div>
+    </section>
+
+    <!-- PANEL 3: VALIDATED -->
+    <section class="tab-panel" id="panel-validated">
+      <div class="table-controls" style="display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
+        <div class="search-box">
+          <input type="text" id="search-validated" placeholder="Search valid keys...">
+        </div>
+        <button class="action-btn" id="revalidate-all-valid-btn" style="margin-top: 0; padding: 0.65rem 1.25rem; font-size: 0.85rem; border-radius: 10px;">Revalidate All</button>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Provider</th>
+              <th>API Key</th>
+              <th>Status</th>
+              <th>Validated At</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="validated-tbody">
+            <tr>
+              <td colspan="5" class="no-data">Loading validated keys...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PANEL 3b: INVALIDATED -->
+    <section class="tab-panel" id="panel-invalidated">
+      <div class="table-controls" style="display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
+        <div class="search-box">
+          <input type="text" id="search-invalidated" placeholder="Search invalid keys...">
+        </div>
+        <button class="action-btn" id="revalidate-all-invalid-btn" style="margin-top: 0; padding: 0.65rem 1.25rem; font-size: 0.85rem; border-radius: 10px; background-color: #f59e0b;">Revalidate All</button>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Provider</th>
+              <th>API Key</th>
+              <th>Status</th>
+              <th>Validated At</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="invalidated-tbody">
+            <tr>
+              <td colspan="5" class="no-data">Loading invalid keys...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PANEL 4: CONTROLS -->
+    <section class="tab-panel" id="panel-controls">
+      <div class="controls-grid">
+        <div class="control-card">
+          <h2>Run GitHub Scan</h2>
+          <p>Launches the background crawler to query codebases for potential API key assignments. Excludes non-source documentation files.</p>
+          <button class="action-btn" id="run-search-btn">Start Crawler</button>
+        </div>
+        <div class="control-card">
+          <h2>Verify Candidates</h2>
+          <p>Checks candidate API keys concurrently using their official endpoints and deletes validated ones from candidate history.</p>
+          <button class="action-btn" id="run-validate-btn">Start Verification</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="index.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "gen-api-key-hunt",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "search_keys.js",
+  "scripts": {
+    "search": "node search_keys.js",
+    "validate": "node validate_keys.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "sqlite3": "^5.1.7"
+  }
+}
